@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ElderCare Connect - Dashboard</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div>
+      <h1>ElderCare Connect</h1>
+      <small id="userBanner"></small>
+    </div>
+    <button class="btn-danger" style="margin-top: 0;" onclick="logout()">Logout</button>
+  </header>
+
+  <div class="container">
+    <!-- USER PROFILE SECTION (All Roles) -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="margin-bottom:0;">My Profile</h2>
+        <button class="btn-secondary" style="margin-top:0;" onclick="toggleProfileEdit()">Edit Profile</button>
+      </div>
+
+      <!-- View Mode -->
+      <div id="profileView" style="margin-top:14px;">
+        <p><strong>Name:</strong> <span id="profName">Loading...</span></p>
+        <p><strong>Email:</strong> <span id="profEmail">Loading...</span></p>
+        <p><strong>Phone:</strong> <span id="profPhone">Loading...</span></p>
+        <p><strong>Address:</strong> <span id="profAddress">Loading...</span></p>
+      </div>
+
+      <!-- Edit Mode (Hidden by default) -->
+      <form id="profileEditForm" class="hidden" style="margin-top:14px;">
+        <label>Full Name</label>
+        <input type="text" id="editName" required />
+
+        <label>Phone Number</label>
+        <input type="text" id="editPhone" required />
+
+        <label>Home Address / Area</label>
+        <input type="text" id="editAddress" required />
+
+        <div style="display:flex; gap:10px;">
+          <button type="submit" class="btn-success">Save Changes</button>
+          <button type="button" class="btn-secondary" onclick="toggleProfileEdit()">Cancel</button>
+        </div>
+      </form>
+    </div>
+    <!-- ELDERLY SECTION: Submit Request -->
+    <div id="elderlyFormCard" class="card hidden">
+      <h2>Request Daily Assistance</h2>
+      <form id="requestForm">
+        <label>Assistance Category</label>
+        <select id="reqCategory">
+          <option value="Grocery Assistance">Grocery Assistance</option>
+          <option value="Medical Appointment">Medical Appointment Support</option>
+          <option value="Household Assistance">Household Assistance</option>
+        </select>
+
+        <label>What help do you need?</label>
+        <textarea id="reqDescription" rows="3" required placeholder="Describe items or help needed..."></textarea>
+
+        <label>Location / Address</label>
+        <input type="text" id="reqLocation" required placeholder="Enter pickup or home address" />
+
+        <label>Preferred Date</label>
+        <input type="date" id="reqDate" required />
+
+        <button type="submit">Submit Assistance Request</button>
+      </form>
+    </div>
+
+    <!-- ADMIN SECTION: Verify Volunteers -->
+    <div id="adminCard" class="card hidden">
+      <h2>Admin Panel — User & Volunteer Verification</h2>
+      <div id="usersList">Loading users...</div>
+    </div>
+
+    <!-- SHARED REQUESTS TRACKER & HISTORY -->
+    <div class="card">
+      <h2 id="requestsHeading">Active Assistance Requests</h2>
+      <div id="activeRequestsList">Loading...</div>
+    </div>
+
+    <div class="card">
+      <h2>Completed Request History</h2>
+      <div id="historyRequestsList">No completed requests yet.</div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'http://localhost:5000/api';
+    const token = localStorage.getItem('token');
+    const user = JSON.parse(localStorage.getItem('user'));
+
+    if (!token || !user) {
+      window.location.href = 'index.html';
+    }
+
+    document.getElementById('userBanner').textContent = `Logged in as ${user.name} (${user.role.toUpperCase()})`;
+
+    function authHeaders() {
+      return {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+    }
+
+    function logout() {
+      localStorage.clear();
+      window.location.href = 'index.html';
+    }
+
+    // Show role-specific sections
+    if (user.role === 'elderly') {
+      document.getElementById('elderlyFormCard').classList.remove('hidden');
+      document.getElementById('requestsHeading').textContent = 'My Active Assistance Requests';
+    } else if (user.role === 'volunteer') {
+      document.getElementById('requestsHeading').textContent = 'Available & My Assigned Requests';
+    } else if (user.role === 'admin') {
+      document.getElementById('adminCard').classList.remove('hidden');
+      document.getElementById('requestsHeading').textContent = 'All Platform Requests';
+      loadUsers();
+    }
+
+    // Submit new request (Elderly)
+    document.getElementById('requestForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch(`${API_URL}/requests`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          category: document.getElementById('reqCategory').value,
+          description: document.getElementById('reqDescription').value,
+          location: document.getElementById('reqLocation').value,
+          preferredDate: document.getElementById('reqDate').value,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        alert('Request submitted!');
+        document.getElementById('requestForm').reset();
+        loadRequests();
+      } else {
+        alert(data.message || 'Failed to submit request');
+      }
+    });
+
+    // Load Requests (All Roles)
+    async function loadRequests() {
+      const res = await fetch(`${API_URL}/requests`, { headers: authHeaders() });
+      const data = await res.json();
+
+      if (!res.ok) {
+        document.getElementById('activeRequestsList').innerHTML = `<p style="color:#b91c1c;">${data.message}</p>`;
+        return;
+      }
+
+      const active = data.filter((r) => r.status !== 'Completed');
+      const completed = data.filter((r) => r.status === 'Completed');
+
+      document.getElementById('activeRequestsList').innerHTML = active.length
+        ? active.map(renderRequestCard).join('')
+        : '<p>No active requests right now.</p>';
+
+      document.getElementById('historyRequestsList').innerHTML = completed.length
+        ? completed.map(renderRequestCard).join('')
+        : '<p>No completed requests in history yet.</p>';
+    }
+
+    function renderRequestCard(req) {
+      const dateStr = new Date(req.preferredDate).toLocaleDateString();
+      const statusClass = req.status.replace(' ', '.');
+      let actionButtons = '';
+
+      if (user.role === 'elderly' && req.status === 'Pending') {
+        actionButtons = `<button class="btn-danger" onclick="deleteRequest('${req._id}')">Cancel Request</button>`;
+      }
+
+      if (user.role === 'volunteer') {
+        if (req.status === 'Pending') {
+          actionButtons = `<button class="btn-success" onclick="acceptRequest('${req._id}')">Accept Request</button>`;
+        } else if (req.status === 'Accepted') {
+          actionButtons = `<button onclick="updateStatus('${req._id}', 'In Progress')">Mark In Progress</button>`;
+        } else if (req.status === 'In Progress') {
+          actionButtons = `<button class="btn-success" onclick="updateStatus('${req._id}', 'Completed')">Mark Completed</button>`;
+        }
+      }
+
+      return `
+        <div class="request-item">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>${req.category}</strong>
+            <span class="badge ${statusClass}">${req.status}</span>
+          </div>
+          <p style="margin-top:8px;">${req.description}</p>
+          <p style="font-size:15px; color:#475569; margin-top:6px;">
+            <strong>Location:</strong> ${req.location} | <strong>Date:</strong> ${dateStr}
+          </p>
+          <p style="font-size:15px; color:#475569;">
+            <strong>Requested by:</strong> ${req.elderlyUser?.name || 'N/A'} (${req.elderlyUser?.phone || ''})
+            ${req.volunteer ? ` | <strong>Volunteer:</strong> ${req.volunteer.name} (${req.volunteer.phone})` : ''}
+          </p>
+          ${actionButtons}
+        </div>
+      `;
+    }
+
+    async function acceptRequest(id) {
+      const res = await fetch(`${API_URL}/requests/${id}/accept`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+      });
+      const data = await res.json();
+      alert(data.message);
+      loadRequests();
+    }
+
+    async function updateStatus(id, status) {
+      const res = await fetch(`${API_URL}/requests/${id}/status`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+        body: JSON.stringify({ status }),
+      });
+      const data = await res.json();
+      alert(data.message);
+      loadRequests();
+    }
+
+    async function deleteRequest(id) {
+      const res = await fetch(`${API_URL}/requests/${id}`, {
+        method: 'DELETE',
+        headers: authHeaders(),
+      });
+      const data = await res.json();
+      alert(data.message);
+      loadRequests();
+    }
+
+    // Admin: Load & Verify Users
+    async function loadUsers() {
+      const res = await fetch(`${API_URL}/admin/users`, { headers: authHeaders() });
+      const users = await res.json();
+      document.getElementById('usersList').innerHTML = users
+        .map(
+          (u) => `
+          <div class="request-item" style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <strong>${u.name}</strong> (${u.role.toUpperCase()}) — ${u.email}
+            </div>
+            <div>
+              ${
+                u.role === 'volunteer' && !u.isVerified
+                  ? `<button class="btn-success" style="margin-top:0;" onclick="verifyUser('${u._id}')">Approve Volunteer</button>`
+                  : `<span class="badge Completed">Verified</span>`
+              }
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    async function verifyUser(userId) {
+      const res = await fetch(`${API_URL}/admin/verify/${userId}`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+      });
+      const data = await res.json();
+      alert(data.message);
+      loadUsers();
+    }
+    // Load User Profile (GET /api/auth/profile)
+    async function loadProfile() {
+      const res = await fetch(`${API_URL}/auth/profile`, { headers: authHeaders() });
+      const profile = await res.json();
+      if (res.ok) {
+        document.getElementById('profName').textContent = profile.name;
+        document.getElementById('profEmail').textContent = profile.email;
+        document.getElementById('profPhone').textContent = profile.phone;
+        document.getElementById('profAddress').textContent = profile.address;
+
+        // Pre-fill edit form inputs
+        document.getElementById('editName').value = profile.name;
+        document.getElementById('editPhone').value = profile.phone;
+        document.getElementById('editAddress').value = profile.address;
+
+        // Auto-fill elderly request location with their saved address for convenience
+        const locInput = document.getElementById('reqLocation');
+        if (locInput && !locInput.value) {
+          locInput.value = profile.address;
+        }
+      }
+    }
+
+    function toggleProfileEdit() {
+      document.getElementById('profileView').classList.toggle('hidden');
+      document.getElementById('profileEditForm').classList.toggle('hidden');
+    }
+
+    // Save Updated Profile (PUT /api/auth/profile)
+    document.getElementById('profileEditForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch(`${API_URL}/auth/profile`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          name: document.getElementById('editName').value,
+          phone: document.getElementById('editPhone').value,
+          address: document.getElementById('editAddress').value,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        alert('Profile updated successfully!');
+        // Update stored user name in localStorage & header banner
+        user.name = data.user.name;
+        localStorage.setItem('user', JSON.stringify(user));
+        document.getElementById('userBanner').textContent = `Logged in as ${user.name} (${user.role.toUpperCase()})`;
+        toggleProfileEdit();
+        loadProfile();
+      } else {
+        alert(data.message || 'Failed to update profile');
+      }
+    });
+
+    loadRequests();
+  </script>
+</body>
+</html>

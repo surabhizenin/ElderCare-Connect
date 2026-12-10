@@ -1,0 +1,11 @@
+# Dependencies
+node_modules/
+
+# Environment variables (secrets)
+.env
+backend/.env
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
