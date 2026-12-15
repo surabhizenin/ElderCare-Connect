@@ -33,13 +33,24 @@ const userSchema = new mongoose.Schema(
       default: 'elderly',
     },
     isVerified: {
-      type: Boolean,
-      default: function () {
-        return this.role !== 'volunteer';
-      },
-    },
+    type: Boolean,
+    default: function () {
+      return this.role !== 'volunteer';
+    }
   },
-  { timestamps: true }
-);
+  // --- PASTE THIS BLOCK RIGHT AFTER isVerified ---
+  idProofNumber: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  volunteerBio: {
+    type: String,
+    trim: true,
+    default: ''
+  }
+  // ----------------------------------------------
+}, { timestamps: true });
+
 
 module.exports = mongoose.model('User', userSchema);

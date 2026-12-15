@@ -1,9 +1,16 @@
 const express = require('express');
 const router = express.Router();
-const { body } = require('express-validator');
+const { body, validationResult } = require('express-validator');
 const AssistanceRequest = require('../models/AssistanceRequest');
 const validateRequest = require('../middleware/validate');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
+const validate = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
+  }
+  next();
+};
 
 // @route   POST /api/requests
 // @desc    Elderly user submits a new assistance request
@@ -17,7 +24,20 @@ router.post(
       .withMessage('Invalid assistance category'),
     body('description').notEmpty().withMessage('Description is required'),
     body('location').notEmpty().withMessage('Location is required'),
-    body('preferredDate').isISO8601().withMessage('Valid preferred date is required'),
+    body('preferredDate')
+      .notEmpty().withMessage('Preferred date is required')
+      .isISO8601().withMessage('Invalid date format')
+      .custom((value) => {
+        const selectedDate = new Date(value);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        selectedDate.setHours(0, 0, 0, 0);
+
+        if (selectedDate < today) {
+          throw new Error('Preferred date cannot be in the past');
+        }
+        return true;
+      }),
   ],
   validateRequest,
   async (req, res) => {

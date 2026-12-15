@@ -3,10 +3,17 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const passport = require('passport');
-const { body } = require('express-validator');
+const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
 const validateRequest = require('../middleware/validate');
 const { protect } = require('../middleware/authMiddleware');
+const validate = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
+  }
+  next();
+};
 
 // Helper function to generate JWT
 const generateToken = (user) => {
@@ -27,20 +34,21 @@ router.post(
     body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
     body('phone').notEmpty().withMessage('Phone number is required'),
     body('address').notEmpty().withMessage('Address is required'),
-    body('role')
-      .optional()
-      .isIn(['elderly', 'volunteer', 'admin'])
-      .withMessage('Role must be elderly, volunteer, or admin'),
-  ],
-  validateRequest,
-  async (req, res) => {
-    try {
-      const { name, email, password, phone, address, role } = req.body;
+    body('idProofNumber')
+      .if(body('role').equals('volunteer'))
+      .trim().notEmpty().withMessage('Government ID / Aadhaar number is required for volunteer verification'),
+    body('volunteerBio')
+      .if(body('role').equals('volunteer'))
+      .trim().notEmpty().withMessage('Please provide brief background or experience details'),
 
-      // Check if user already exists
-      const existingUser = await User.findOne({ email: email.toLowerCase() });
+  ],
+  async (req, res) => {
+    const { name, email, password, phone, address, role, idProofNumber, volunteerBio } = req.body;
+
+    try {
+      const existingUser = await User.findOne({ email });
       if (existingUser) {
-        return res.status(400).json({ message: 'User with this email already exists' });
+        return res.status(400).json({ message: 'User already exists with this email' });
       }
 
       // Hash password
@@ -55,6 +63,8 @@ router.post(
         phone,
         address,
         role: role || 'elderly',
+        idProofNumber: role === 'volunteer' ? idProofNumber : '',
+        volunteerBio: role === 'volunteer' ? volunteerBio : '',
       });
 
       res.status(201).json({
@@ -77,21 +87,43 @@ router.post(
 // @route   POST /api/auth/login
 // @desc    Authenticate user via Passport Local & return JWT
 router.post(
-  '/login',
+  '/register',
   [
+    body('name').notEmpty().withMessage('Name is required'),
     body('email').isEmail().withMessage('Valid email is required'),
-    body('password').notEmpty().withMessage('Password is required'),
+    body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+    body('phone').notEmpty().withMessage('Phone number is required'),
+    body('address').notEmpty().withMessage('Address is required'),
+    body('idProofNumber')
+      .if(body('role').equals('volunteer'))
+      .notEmpty().withMessage('Government ID / Aadhaar number is required for volunteer verification'),
+    body('volunteerBio')
+      .if(body('role').equals('volunteer'))
+      .notEmpty().withMessage('Please provide brief background or experience details'),
+    validate,
   ],
-  validateRequest,
-  (req, res, next) => {
-    passport.authenticate('local', { session: false }, (err, user, info) => {
-      if (err) return next(err);
-      if (!user) {
-        return res.status(401).json({ message: info?.message || 'Login failed' });
+  async (req, res) => {
+    const { name, email, password, role, phone, address, idProofNumber, volunteerBio } = req.body;
+
+    try {
+      const existingUser = await User.findOne({ email });
+      if (existingUser) {
+        return res.status(400).json({ message: 'User already exists with this email' });
       }
 
-      res.json({
-        message: 'Login successful',
+      const user = await User.create({
+        name,
+        email,
+        password,
+        role: role || 'elderly',
+        phone,
+        address,
+        idProofNumber: role === 'volunteer' ? idProofNumber : '',
+        volunteerBio: role === 'volunteer' ? volunteerBio : '',
+      });
+
+      res.status(201).json({
+        message: 'Registration successful',
         token: generateToken(user),
         user: {
           id: user._id,
@@ -101,16 +133,11 @@ router.post(
           isVerified: user.isVerified,
         },
       });
-    })(req, res, next);
+    } catch (error) {
+      res.status(500).json({ message: 'Server error', error: error.message });
+    }
   }
 );
-
-// @route   GET /api/auth/profile
-// @desc    Get current logged-in user profile
-router.get('/profile', protect, (req, res) => {
-  res.json(req.user);
-});
-
 // @route   PUT /api/auth/profile
 // @desc    Update user profile (name, phone, address)
 router.put('/profile', protect, async (req, res) => {
@@ -127,5 +154,44 @@ router.put('/profile', protect, async (req, res) => {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 });
+// @route   POST /api/auth/login
+// @desc    Authenticate user & return JWT
+router.post(
+  '/login',
+  [
+    body('email').isEmail().withMessage('Valid email is required'),
+    body('password').notEmpty().withMessage('Password is required'),
+    validate,
+  ],
+  async (req, res) => {
+    const { email, password } = req.body;
+
+    try {
+      const user = await User.findOne({ email });
+      if (!user) {
+        return res.status(400).json({ message: 'Invalid email or password' });
+      }
+
+      const isMatch = await bcrypt.compare(password, user.password);
+      if (!isMatch) {
+        return res.status(400).json({ message: 'Invalid email or password' });
+      }
+
+      res.json({
+        message: 'Login successful',
+        token: generateToken(user),
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          isVerified: user.isVerified,
+        },
+      });
+    } catch (error) {
+      res.status(500).json({ message: 'Server error', error: error.message });
+    }
+  }
+);
 
 module.exports = router;

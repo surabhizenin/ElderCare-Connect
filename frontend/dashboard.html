@@ -61,6 +61,7 @@
 
         <label>What help do you need?</label>
         <textarea id="reqDescription" rows="3" required placeholder="Describe items or help needed..."></textarea>
+        
 
         <label>Location / Address</label>
         <input type="text" id="reqLocation" required placeholder="Enter pickup or home address" />
@@ -100,7 +101,13 @@
     }
 
     document.getElementById('userBanner').textContent = `Logged in as ${user.name} (${user.role.toUpperCase()})`;
-
+    // --- PASTE NEAR TOP OF <script> IN dashboard.html ---
+    const dateInput = document.getElementById('preferredDate');
+    if (dateInput) {
+      const today = new Date().toISOString().split('T')[0];
+      dateInput.setAttribute('min', today);
+    }
+    // -----------------------------------------------------
     function authHeaders() {
       return {
         'Content-Type': 'application/json',
@@ -240,26 +247,38 @@
     }
 
     // Admin: Load & Verify Users
+    // Admin: Load & Verify Users
     async function loadUsers() {
       const res = await fetch(`${API_URL}/admin/users`, { headers: authHeaders() });
       const users = await res.json();
       document.getElementById('usersList').innerHTML = users
-        .map(
-          (u) => `
-          <div class="request-item" style="display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <strong>${u.name}</strong> (${u.role.toUpperCase()}) — ${u.email}
+        .map((u) => {
+          const isVolunteer = u.role === 'volunteer';
+          return `
+            <div class="request-item" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+              <div>
+                <strong>${u.name}</strong> (${u.role.toUpperCase()}) — ${u.email}
+                <p style="margin:4px 0;"><strong>Phone:</strong> ${u.phone} | <strong>Address:</strong> ${u.address}</p>
+                <p style="margin:4px 0;"><strong>Registered On:</strong> ${new Date(u.createdAt).toLocaleDateString()}</p>
+                ${
+                  isVolunteer
+                    ? `<div style="background:#f8f9fa; border:1px solid #dee2e6; padding:8px 12px; border-radius:6px; margin-top:6px;">
+                        <p style="margin:2px 0;"><strong>ID Proof Number:</strong> ${u.idProofNumber || 'Not Provided'}</p>
+                        <p style="margin:2px 0;"><strong>Background / Bio:</strong> ${u.volunteerBio || 'Not Provided'}</p>
+                      </div>`
+                    : ''
+                }
+              </div>
+              <div>
+                ${
+                  isVolunteer && !u.isVerified
+                    ? `<button class="btn-success" style="margin-top:0;" onclick="verifyUser('${u._id}')">Verify & Approve Volunteer</button>`
+                    : `<span class="badge Completed">Verified</span>`
+                }
+              </div>
             </div>
-            <div>
-              ${
-                u.role === 'volunteer' && !u.isVerified
-                  ? `<button class="btn-success" style="margin-top:0;" onclick="verifyUser('${u._id}')">Approve Volunteer</button>`
-                  : `<span class="badge Completed">Verified</span>`
-              }
-            </div>
-          </div>
-        `
-        )
+          `;
+        })
         .join('');
     }
 
@@ -325,6 +344,10 @@
         alert(data.message || 'Failed to update profile');
       }
     });
+    // Prevent selecting past dates in the date picker
+    if (document.querySelector('input[type="date"]')) {
+      document.querySelector('input[type="date"]').setAttribute('min', new Date().toISOString().split('T')[0]);
+    }
 
     loadRequests();
   </script>
