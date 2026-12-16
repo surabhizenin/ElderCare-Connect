@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ElderCare Connect - Login & Register</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>ElderCare Connect</h1>
+    <span>Community Assistance Platform</span>
+  </header>
+
+  <div class="container" style="max-width: 540px;">
+    <div class="card">
+      <div class="tabs">
+        <button id="showLoginBtn" onclick="toggleForm('login')">Login</button>
+        <button id="showRegBtn" class="btn-secondary" onclick="toggleForm('register')">Register</button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <form id="loginForm">
+        <h2>Welcome Back</h2>
+        <label>Email</label>
+        <input type="email" id="loginEmail" required placeholder="Enter your email" />
+
+        <label>Password</label>
+        <input type="password" id="loginPassword" required placeholder="Enter your password" />
+
+        <button type="submit" style="width: 100%;">Login</button>
+      </form>
+
+      <!-- REGISTER FORM -->
+      <form id="registerForm" class="hidden">
+        <h2>Create an Account</h2>
+        <label>Full Name</label>
+        <input type="text" id="regName" required placeholder="e.g., Ramesh Rao" />
+
+        <label>Email</label>
+        <input type="email" id="regEmail" required placeholder="e.g., ramesh@example.com" />
+
+        <label>Password (min 6 chars)</label>
+        <input type="password" id="regPassword" required minlength="6" />
+
+        <label>Phone Number</label>
+        <input type="text" id="regPhone" required placeholder="e.g., 9876543210" />
+
+        <label>Home Address / Area</label>
+        <input type="text" id="regAddress" required placeholder="e.g., 12 MG Road, Mysuru" />
+
+        <label>Register As</label>
+        <select id="regRole">
+          <option value="elderly">Elderly Individual (Need Assistance)</option>
+          <option value="volunteer">Volunteer (Offer Assistance)</option>
+          <option value="admin">Administrator</option>
+        </select>
+        <div id="volunteerFields" style="display: none; border-left: 4px solid #0d6efd; padding-left: 12px; margin: 12px 0;">
+          <label for="idProofNumber">Government ID / Aadhaar Number (For Admin Verification)</label>
+          <input type="text" id="idProofNumber" placeholder="e.g., XXXX-XXXX-1234" />
+
+          <label for="volunteerBio">Background & Experience (Occupation / Why you want to volunteer)</label>
+          <textarea id="volunteerBio" rows="3" placeholder="e.g., Final-year engineering student, experienced in community service..."></textarea>
+        </div>
+
+        <button type="submit" style="width: 100%;">Register</button>
+      </form>
+
+      <div id="errorBox" class="alert"></div>
+    </div>
+  </div>
+
+  <script>
+    // Same-origin API when served by Express; falls back to localhost when opened as a file
+    const API_URL = window.location.protocol === 'file:' ? 'http://localhost:5000/api' : '/api';
+
+    function toggleForm(type) {
+      document.getElementById('errorBox').style.display = 'none';
+      if (type === 'login') {
+        document.getElementById('loginForm').classList.remove('hidden');
+        document.getElementById('registerForm').classList.add('hidden');
+        document.getElementById('showLoginBtn').classList.remove('btn-secondary');
+        document.getElementById('showRegBtn').classList.add('btn-secondary');
+      } else {
+        document.getElementById('registerForm').classList.remove('hidden');
+        document.getElementById('loginForm').classList.add('hidden');
+        document.getElementById('showRegBtn').classList.remove('btn-secondary');
+        document.getElementById('showLoginBtn').classList.add('btn-secondary');
+      }
+    }
+
+    function showError(msg) {
+      const box = document.getElementById('errorBox');
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+
+    // Handle Login
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await fetch(`${API_URL}/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('loginEmail').value,
+            password: document.getElementById('loginPassword').value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) return showError(data.message || 'Login failed');
+
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        window.location.href = 'dashboard.html';
+      } catch (err) {
+        showError('Cannot connect to backend server.');
+      }
+    });
+
+   // Toggle Volunteer Background Fields & Required Validation when Role changes
+    const roleSelect = document.getElementById('regRole');
+    const volunteerFields = document.getElementById('volunteerFields');
+    const idProofInput = document.getElementById('idProofNumber');
+    const volunteerBioInput = document.getElementById('volunteerBio');
+
+    if (roleSelect && volunteerFields) {
+      roleSelect.addEventListener('change', () => {
+        const isVolunteer = roleSelect.value === 'volunteer';
+        volunteerFields.style.display = isVolunteer ? 'block' : 'none';
+
+        if (idProofInput) idProofInput.required = isVolunteer;
+        if (volunteerBioInput) volunteerBioInput.required = isVolunteer;
+      });
+    }
+
+    // Handle Registration
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await fetch(`${API_URL}/auth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: document.getElementById('regName').value,
+            email: document.getElementById('regEmail').value,
+            password: document.getElementById('regPassword').value,
+            phone: document.getElementById('regPhone').value,
+            address: document.getElementById('regAddress').value,
+            role: document.getElementById('regRole').value,
+            idProofNumber: document.getElementById('idProofNumber').value.trim(),
+            volunteerBio: document.getElementById('volunteerBio').value.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) return showError(data.message || 'Registration failed');
+
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        window.location.href = 'dashboard.html';
+      } catch (err) {
+        showError('Cannot connect to backend server.');
+      }
+    });
+  </script>
+</body>
+</html>
