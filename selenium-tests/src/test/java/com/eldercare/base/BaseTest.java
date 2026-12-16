@@ -26,7 +26,15 @@ public abstract class BaseTest {
         if (Config.headless()) {
             options.addArguments("--headless=new");
         }
-        options.addArguments("--window-size=1366,900", "--disable-search-engine-choice-screen");
+        options.addArguments(
+                "--window-size=1366,900",
+                "--disable-search-engine-choice-screen",
+                // Prevent Chrome from crashing in constrained environments (no sandbox, limited /dev/shm)
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                // Let Chrome pick a free debugging port per session so parallel tests don't collide
+                "--remote-debugging-port=0"
+        );
         driver = new ChromeDriver(options);
         driver.manage().timeouts().pageLoadTimeout(Duration.ofSeconds(30));
         // Make the driver available to the screenshot listener

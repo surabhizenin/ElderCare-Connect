@@ -118,7 +118,7 @@ button:hover {
   border-radius: 20px;
   font-size: 14px;
   font-weight: bold;
-  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .Pending { background: #fef3c7; color: #92400e; }

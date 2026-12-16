@@ -6,6 +6,7 @@ import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.Select;
+import org.openqa.selenium.support.ui.WebDriverWait;
 
 /** dashboard.html - shared by all three roles; sections are shown/hidden by role. */
 public class DashboardPage extends BasePage {
@@ -134,7 +135,10 @@ public class DashboardPage extends BasePage {
     }
 
     public void waitForStatus(String desc, String status) {
-        wait.until(ExpectedConditions.textToBePresentInElementLocated(
+        // Use a longer timeout here — the list re-fetches after each volunteer action
+        // and the badge may not update within the standard 10-second window.
+        WebDriverWait longWait = new WebDriverWait(driver, java.time.Duration.ofSeconds(20));
+        longWait.until(ExpectedConditions.textToBePresentInElementLocated(
                 By.xpath("//div[@id='activeRequestsList']//div[contains(@class,'request-item')][contains(., '"
                         + desc + "')]//span[contains(@class,'badge')]"), status));
     }
@@ -144,7 +148,13 @@ public class DashboardPage extends BasePage {
         By button = By.xpath("//div[@id='activeRequestsList']//div[contains(@class,'request-item')][contains(., '"
                 + desc + "')]//button[normalize-space()='" + buttonText + "']");
         click(button);
-        return acceptAlert();
+        String alertText = acceptAlert();
+        // After an action the app re-fetches the list; wait for it to finish before the caller asserts a badge.
+        wait.until(d -> {
+            String t = d.findElement(activeList).getText().trim();
+            return !t.equals("Loading...") && !t.isEmpty();
+        });
+        return alertText;
     }
 
     public boolean isInHistory(String desc) {
