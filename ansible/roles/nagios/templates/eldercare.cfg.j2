@@ -1,0 +1,125 @@
+# Managed by Ansible - ElderCare Connect monitoring
+# Checks run every minute; failures are confirmed after 2 attempts (~1-2 min in total).
+# For an instant result in the demo, use "Re-schedule the next check of this service" in the web UI.
+
+# ---------------- Commands ----------------
+define command {
+    command_name    ec_check_ping
+    command_line    /usr/lib/nagios/plugins/check_ping -H $HOSTADDRESS$ -w 200,20% -c 500,60% -p 3
+}
+define command {
+    command_name    ec_check_load
+    command_line    /usr/lib/nagios/plugins/check_load -r -w $ARG1$ -c $ARG2$
+}
+define command {
+    command_name    ec_check_mem
+    command_line    /usr/local/lib/nagios/plugins/check_mem.sh -w $ARG1$ -c $ARG2$
+}
+define command {
+    command_name    ec_check_disk
+    command_line    /usr/lib/nagios/plugins/check_disk -w $ARG1$ -c $ARG2$ -p /
+}
+define command {
+    command_name    ec_check_service
+    command_line    /usr/local/lib/nagios/plugins/check_systemd_service.sh $ARG1$
+}
+define command {
+    command_name    ec_check_procs
+    command_line    /usr/lib/nagios/plugins/check_procs -c 1: -C node -a server.js
+}
+define command {
+    command_name    ec_check_http
+    command_line    /usr/lib/nagios/plugins/check_http -H $HOSTADDRESS$ -p $ARG1$ -u $ARG2$ -s $ARG3$ -w 2 -c 5
+}
+define command {
+    command_name    ec_check_tcp
+    command_line    /usr/lib/nagios/plugins/check_tcp -H $ARG1$ -p $ARG2$
+}
+
+# ---------------- Host ----------------
+define host {
+    use                     linux-server
+    host_name               eldercare-server
+    alias                   ElderCare Connect Ubuntu VM
+    address                 {{ nagios_target_ip }}
+    check_command           ec_check_ping
+    check_interval          1
+    retry_interval          1
+    max_check_attempts      2
+}
+
+define hostgroup {
+    hostgroup_name          eldercare
+    alias                   ElderCare Connect
+    members                 eldercare-server
+}
+
+# ---------------- Service template ----------------
+define service {
+    name                    eldercare-service
+    use                     generic-service
+    check_interval          1
+    retry_interval          1
+    max_check_attempts      2
+    register                0
+}
+
+# ---------------- Server health ----------------
+define service {
+    use                     eldercare-service
+    host_name               eldercare-server
+    service_description     Server Ping
+    check_command           ec_check_ping
+}
+define service {
+    use                     eldercare-service
+    host_name               eldercare-server
+    service_description     CPU Load
+    check_command           ec_check_load!0.9,0.8,0.7!1.5,1.2,1.0
+}
+define service {
+    use                     eldercare-service
+    host_name               eldercare-server
+    service_description     Memory Usage
+    check_command           ec_check_mem!80!90
+}
+define service {
+    use                     eldercare-service
+    host_name               eldercare-server
+    service_description     Disk Usage
+    check_command           ec_check_disk!20%!10%
+}
+
+# ---------------- Application health ----------------
+define service {
+    use                     eldercare-service
+    host_name               eldercare-server
+    service_description     ElderCare Backend Service
+    check_command           ec_check_service!eldercare
+}
+define service {
+    use                     eldercare-service
+    host_name               eldercare-server
+    service_description     Node.js Process
+    check_command           ec_check_procs
+}
+define service {
+    use                     eldercare-service
+    host_name               eldercare-server
+    service_description     HTTP API Health
+    check_command           ec_check_http!{{ app_port }}!/api/health!UP
+}
+define service {
+    use                     eldercare-service
+    host_name               eldercare-server
+    service_description     HTTP Frontend
+    check_command           ec_check_http!{{ app_port }}!/!ElderCare
+}
+{% if use_local_mongodb | bool %}
+define service {
+    use                     eldercare-service
+    host_name               eldercare-server
+    service_description     MongoDB Port
+    check_command           ec_check_tcp!127.0.0.1!27017
+}
+{% endif %}

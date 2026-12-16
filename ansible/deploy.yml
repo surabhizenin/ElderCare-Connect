@@ -1,0 +1,10 @@
+---
+# Application-only deployment: pull the latest code from GitHub, install deps, restart, verify.
+# Used by scripts/pipeline.ps1 after the Selenium tests pass.
+#   ansible-playbook deploy.yml --ask-vault-pass
+#   ansible-playbook deploy.yml --ask-vault-pass -e app_version=<commit-sha>   # rollback
+- name: Deploy ElderCare Connect
+  hosts: webserver
+  become: true
+  roles:
+    - app

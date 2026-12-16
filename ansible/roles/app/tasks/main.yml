@@ -1,0 +1,87 @@
+---
+- name: Create the application user
+  ansible.builtin.user:
+    name: "{{ app_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "/var/lib/{{ app_user }}"
+    create_home: true
+
+- name: Create the application directory
+  ansible.builtin.file:
+    path: "{{ app_dir }}"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: "0755"
+
+- name: Get the source code from GitHub ({{ app_version }})
+  ansible.builtin.git:
+    repo: "{{ app_repo }}"
+    dest: "{{ app_dir }}"
+    version: "{{ app_version }}"
+    force: true
+  become_user: "{{ app_user }}"
+  register: git_result
+  notify: Restart eldercare
+
+- name: Show deployed commit
+  ansible.builtin.debug:
+    msg: "Deployed commit {{ git_result.after }} (previous: {{ git_result.before | default('none') }})"
+
+- name: Check whether dependencies are installed
+  ansible.builtin.stat:
+    path: "{{ app_dir }}/backend/node_modules"
+  register: node_modules
+
+- name: Install backend dependencies (npm ci)
+  ansible.builtin.command: npm ci --omit=dev
+  args:
+    chdir: "{{ app_dir }}/backend"
+  become_user: "{{ app_user }}"
+  when: git_result.changed or not node_modules.stat.exists
+  notify: Restart eldercare
+
+- name: Write the environment file (secrets are not stored in Git)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ app_dir }}/backend/.env"
+    owner: "{{ app_user }}"
+    group: "{{ app_user }}"
+    mode: "0600"
+  notify: Restart eldercare
+
+- name: Install the systemd service
+  ansible.builtin.template:
+    src: eldercare.service.j2
+    dest: /etc/systemd/system/eldercare.service
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart eldercare
+
+- name: Enable and start the eldercare service
+  ansible.builtin.systemd:
+    name: eldercare
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Apply pending restarts now
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify the application is healthy (API + database)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ app_port }}/api/health"
+    status_code: 200
+    return_content: true
+  register: health
+  retries: 10
+  delay: 3
+  until: health.status == 200
+
+- name: Deployment result
+  ansible.builtin.debug:
+    msg:
+      - "Health: {{ health.json.status }} / database {{ health.json.database }}"
+      - "Open the app at: http://{{ ansible_host }}:{{ app_port }}"

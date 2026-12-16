@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Environment variables (secrets)
+.env
+backend/.env
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+# DevOps outputs
+selenium-tests/target/
+pipeline-logs/
+ansible/group_vars/all/vault.yml.bak
+*.retry

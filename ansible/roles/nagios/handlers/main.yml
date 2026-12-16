@@ -1,0 +1,10 @@
+---
+- name: Restart nagios
+  ansible.builtin.systemd:
+    name: nagios4
+    state: restarted
+
+- name: Restart apache
+  ansible.builtin.systemd:
+    name: apache2
+    state: restarted

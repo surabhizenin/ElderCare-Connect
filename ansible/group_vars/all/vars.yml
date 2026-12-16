@@ -1,0 +1,26 @@
+---
+# ---------- Application ----------
+app_repo: "https://github.com/surabhizenin/eldercare-connect.git"
+app_branch: "main"
+# Deploy a specific commit/tag instead (rollback demo):  -e app_version=<commit-sha>
+app_version: "{{ app_branch }}"
+app_user: "eldercare"
+app_dir: "/opt/eldercare"
+app_port: 5000
+node_major: 22
+
+# ---------- Database ----------
+# true  = install MongoDB on the VM and use it locally
+# false = skip the install and point mongo_uri at an external DB (e.g. MongoDB Atlas)
+use_local_mongodb: true
+mongodb_version: "8.0"
+mongo_uri: "mongodb://127.0.0.1:27017/eldercare_db"
+
+# ---------- Secrets (real values live in vault.yml, encrypted with ansible-vault) ----------
+jwt_secret: "{{ vault_jwt_secret }}"
+nagios_admin_user: "nagiosadmin"
+nagios_admin_password: "{{ vault_nagios_admin_password }}"
+
+# ---------- Monitoring ----------
+# Address Nagios uses to reach the server (same VM, checked over its network IP)
+nagios_target_ip: "{{ ansible_host }}"

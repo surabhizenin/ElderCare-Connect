@@ -1,0 +1,20 @@
+# Managed by Ansible
+[Unit]
+Description=ElderCare Connect (Node.js backend + frontend)
+After=network-online.target{{ ' mongod.service' if use_local_mongodb | bool else '' }}
+Wants=network-online.target{{ ' mongod.service' if use_local_mongodb | bool else '' }}
+
+[Service]
+Type=simple
+User={{ app_user }}
+WorkingDirectory={{ app_dir }}/backend
+EnvironmentFile={{ app_dir }}/backend/.env
+ExecStart=/usr/bin/node server.js
+# Restart automatically if the process crashes (a manual 'systemctl stop' stays stopped)
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

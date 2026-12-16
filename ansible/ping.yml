@@ -1,0 +1,13 @@
+---
+# First connectivity test:  ansible-playbook ping.yml   (or: ansible webserver -m ping)
+- name: Check SSH connectivity and sudo
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Ping
+      ansible.builtin.ping:
+
+    - name: Show OS
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} is running {{ ansible_distribution }} {{ ansible_distribution_version }}"

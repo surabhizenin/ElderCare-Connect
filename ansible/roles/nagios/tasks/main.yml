@@ -1,0 +1,105 @@
+---
+- name: Install Nagios Core 4, plugins and Apache
+  ansible.builtin.apt:
+    name:
+      - nagios4
+      - monitoring-plugins
+      - apache2
+      - apache2-utils
+      - libapache2-mod-php
+    state: present
+    update_cache: true
+
+- name: Install custom check scripts (memory, systemd service)
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/lib/nagios/plugins/{{ item }}"
+    mode: "0755"
+  loop:
+    - check_mem.sh
+    - check_systemd_service.sh
+
+- name: Make sure Nagios reads our config folder
+  ansible.builtin.lineinfile:
+    path: /etc/nagios4/nagios.cfg
+    line: "cfg_dir=/etc/nagios4/conf.d"
+    state: present
+  notify: Restart nagios
+
+- name: Create the config folder
+  ansible.builtin.file:
+    path: /etc/nagios4/conf.d
+    state: directory
+    mode: "0755"
+
+- name: Deploy ElderCare host, service and command definitions
+  ansible.builtin.template:
+    src: eldercare.cfg.j2
+    dest: /etc/nagios4/conf.d/eldercare.cfg
+    mode: "0644"
+  notify: Restart nagios
+
+- name: Check results faster (every 10 s) so the demo reacts quickly
+  ansible.builtin.lineinfile:
+    path: /etc/nagios4/nagios.cfg
+    regexp: "^check_result_reaper_frequency="
+    line: "check_result_reaper_frequency=5"
+  notify: Restart nagios
+
+# ---------- Web UI login (http://VM-IP/nagios4) ----------
+- name: Enable the Apache modules Nagios needs
+  ansible.builtin.command: "a2enmod {{ item }}"
+  loop: [cgi, auth_basic, authn_file, authz_user]   # Ubuntu picks cgid automatically if needed
+  register: a2enmod
+  changed_when: "'already enabled' not in a2enmod.stdout"
+  notify: Restart apache
+
+- name: Protect the Nagios web UI with a login
+  ansible.builtin.template:
+    src: nagios4-cgi.conf.j2
+    dest: /etc/apache2/conf-available/nagios4-cgi.conf
+    mode: "0644"
+  notify: Restart apache
+
+- name: Enable the Nagios Apache config
+  ansible.builtin.command: a2enconf nagios4-cgi
+  register: a2enconf
+  changed_when: "'already enabled' not in a2enconf.stdout"
+  notify: Restart apache
+
+- name: Create/update the Nagios web user
+  ansible.builtin.command: >
+    htpasswd -b -B -c /etc/nagios4/htpasswd.users {{ nagios_admin_user }} {{ nagios_admin_password }}
+  changed_when: false
+  no_log: true
+
+- name: Tell the Nagios CGIs to use that login and grant it full access
+  ansible.builtin.lineinfile:
+    path: /etc/nagios4/cgi.cfg
+    regexp: "^#?\\s*{{ item }}="
+    line: "{{ item }}={{ 1 if item == 'use_authentication' else nagios_admin_user }}"
+  loop:
+    - use_authentication
+    - authorized_for_system_information
+    - authorized_for_configuration_information
+    - authorized_for_system_commands
+    - authorized_for_all_services
+    - authorized_for_all_hosts
+    - authorized_for_all_service_commands
+    - authorized_for_all_host_commands
+  notify: Restart nagios
+
+- name: Validate the Nagios configuration before (re)starting
+  ansible.builtin.command: nagios4 -v /etc/nagios4/nagios.cfg
+  changed_when: false
+
+- name: Start and enable Nagios and Apache
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop: [nagios4, apache2]
+
+- name: Monitoring URL
+  ansible.builtin.debug:
+    msg: "Nagios: http://{{ ansible_host }}/nagios4  (user: {{ nagios_admin_user }})"

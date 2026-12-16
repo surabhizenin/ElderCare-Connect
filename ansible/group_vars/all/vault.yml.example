@@ -1,0 +1,7 @@
+---
+# Copy to vault.yml and encrypt it:
+#   cp vault.yml.example vault.yml
+#   ansible-vault encrypt vault.yml
+# Then run playbooks with --ask-vault-pass
+vault_jwt_secret: "change-me-to-a-long-random-string"
+vault_nagios_admin_password: "change-me"

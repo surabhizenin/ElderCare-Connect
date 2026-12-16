@@ -1,0 +1,18 @@
+---
+# Full server build: run once on a fresh VM (and safely re-run any time - it is idempotent).
+#   ansible-playbook site.yml --ask-vault-pass
+- name: Configure the ElderCare Connect server
+  hosts: webserver
+  become: true
+  roles:
+    - common
+    - role: mongodb
+      when: use_local_mongodb | bool
+    - nodejs
+    - app
+
+- name: Configure Nagios monitoring
+  hosts: monitoring
+  become: true
+  roles:
+    - nagios
